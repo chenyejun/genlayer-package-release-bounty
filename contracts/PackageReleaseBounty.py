@@ -484,6 +484,23 @@ def _count_occurrences(text: str, anchor: str) -> int:
         start = pos + len(anchor)
 
 
+def _count_file_yanked_flags(text: str) -> int:
+    """Count yanked flags inside the PyPI document's urls array only.
+
+    The info block carries its own release-level "yanked" field next
+    to the version, so counting every "yanked": in the document
+    overcounts by one against the file list. Only the flags between
+    the "urls": array and the following "vulnerabilities": block are
+    per-file flags. Returns -1 when there is no urls array.
+    """
+    start = text.find('"urls":')
+    if start == -1:
+        return -1
+    end = text.find('"vulnerabilities":', start)
+    segment = text[start:] if end == -1 else text[start:end]
+    return _count_occurrences(segment, '"yanked":')
+
+
 def _slice_around(text: str, pos: int, lead: int, tail: int) -> str:
     begin = pos - lead
     if begin < 0:
@@ -734,7 +751,10 @@ def _build_bounty_prompt(excerpts: list) -> str:
         "character for character, including fractional seconds and "
         "the trailing Z, as JSON strings.\n"
         "- Include every file, even yanked ones, and keep the two "
-        "lists the same length and in file order.\n"
+        "lists the same length and in file order. The yanked list "
+        "is per file, from the slices that carry an "
+        "upload_time_iso_8601; ignore the release-level yanked "
+        "field printed next to the version in the info block.\n"
         "- Do not convert timezones, do not calculate, and do not "
         "judge whether the release was early, late, or eligible "
         "for anything.\n"
@@ -830,7 +850,7 @@ def _judge(package_name: str, version: str, window_start: int,
         _fail(ERR_EXTERNAL, "release has more than " + str(MAX_FILES) + " files")
     if file_count == 0:
         _fail(ERR_EXTERNAL, "PyPI response lists no files for the release")
-    if _count_occurrences(pypi_text, '"yanked":') != file_count:
+    if _count_file_yanked_flags(pypi_text) != file_count:
         _fail(ERR_EXTERNAL, "PyPI response does not carry a yanked flag per file")
     pypi_excerpt = _extract_pypi(pypi_text)
     if pypi_excerpt == "":
