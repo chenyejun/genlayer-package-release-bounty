@@ -77,7 +77,11 @@ def _pypi_body(files, name=PACKAGE, version=VERSION):
                 "yanked_reason": "bad build" if yanked else None,
             }
         )
-    return json.dumps({"info": {"name": name, "version": version}, "urls": urls})
+    # The real document's info block carries its own release-level
+    # yanked field next to the version; keep it here so the file-flag
+    # counting is exercised against the real shape.
+    info = {"name": name, "version": version, "yanked": False, "yanked_reason": None}
+    return json.dumps({"info": info, "urls": urls, "vulnerabilities": []})
 
 
 def _deps_body(published_at="2024-05-29T15:37:47Z", name=PACKAGE, version=VERSION):
